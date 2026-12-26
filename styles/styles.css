@@ -227,6 +227,19 @@ body {
   text-wrap: pretty;
 }
 
+.project-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+}
+
+.project-status {
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
 .project-card:hover {
   transform: translateY(-2px);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
