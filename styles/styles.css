@@ -365,7 +365,7 @@ button:focus-visible {
   }
 }
 
-#root-bg {
+#root-bg, #snow-bg {
   position: fixed;
   inset: 0;
   width: 100%;

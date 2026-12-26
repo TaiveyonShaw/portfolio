@@ -91,3 +91,11 @@ What the research said, and what changed because of it:
 - Riders look where they are going. `look` turns the head to the jump, then out at the viewer after landing.
 - `heightAt` flattens the top of the jump for hang time. Snow bursts slow in the air and settle on the ground.
 - Not done: W3C's rule for movement over five seconds beside other content asks for a pause control (https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide). Only the reduced-motion setting is respected so far.
+
+## Update: smaller scene, longer jump (2026-12-25)
+Art pixels are now 3 screen pixels (2 on phones), so riders, trees, hill and snow are all smaller. The jump covers more of the page and lasts 1.5 times as long: poses are still keyed to `BEAT`, and `keyTime` stretches the clock while riders are in the air. Pairs now appear from 1100px wide.
+On wide pages the takeoff is now at 40% of the width and the landing at 93%. This replaces the earlier rule that flips stay clear of the footer links: riders now pass behind them, as the owner chose.
+
+## Update: ten tricks, snow that answers the cursor (2026-12-25)
+- New tricks: tail grab, superman, shifty, wildcat and misty. `TRICKS` gained `swing` (twist out one way and back the other) and `counter` (how much the head resists it). `nextUp` moves the tricks on by two each lap, so all 50 rider and trick combinations come round.
+- Falling snow is on its own canvas (`#snow-bg`) at 30 FPS, so it responds quickly while the riders stay at 12. Flakes within `REACH` of the cursor part around it and are swept along when it moves. Touch is ignored, and reduced motion keeps the still picture.

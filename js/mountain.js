@@ -3,9 +3,11 @@
 (function () {
   const canvas = document.getElementById('root-bg'), ctx = canvas.getContext('2d');
   const back = document.createElement('canvas'), bctx = back.getContext('2d');
+  // Falling snow has its own layer: it redraws faster than the riders so it can answer the cursor
+  const snow = canvas.cloneNode(), sctx = snow.getContext('2d'); snow.id = 'snow-bg'; snow.setAttribute('aria-hidden', 'true'); canvas.after(snow);
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   const LOOP = true; // riders cross the page one after another, each with a trick; false plays the full run from the peak with every rider
-  const TAU = Math.PI * 2, FPS = 12;
+  const TAU = Math.PI * 2, FPS = 12, SNOW_FPS = 30;
   let P, W, H, floor, peak, landing, start, dip, lip, big, jump; // P is screen pixels per art pixel; the rest are in art pixels
   let screenW, screenH, flakes, sprayBits = [], run, clock = 0;
 
@@ -135,18 +137,18 @@
   // One pass across the page: in from the left, down the hill, through the dip,
   // off the lip, a trick, stomp, and out to the right
   const BEAT = { pop: 1.65, land: 3.4, end: 5.2 };
+  // Poses are keyed to BEAT. AIR stretches the time in the air; keyTime turns clock time into BEAT time.
+  const AIR = 1.5, EXTRA = (BEAT.land - BEAT.pop) * (AIR - 1), PASS = BEAT.end + EXTRA;
+  const keyTime = t => t < BEAT.pop ? t : t < BEAT.land + EXTRA ? BEAT.pop + (t - BEAT.pop) / AIR : t - EXTRA;
   // Where the rider is over time, as a share of the page width, for a jump in the middle; along() fits it to this page
   const PATH = [[0, 0], [0.55, 0.15], [0.9, 0.27], [1.23, 0.41], [BEAT.pop, 0.55], [2.4, 0.7], [2.9, 0.79], [BEAT.land, 0.88], [3.6, 0.885], [3.85, 0.945], [4.2, 1.02], [BEAT.end, 1.3]];
   const MIDDLE = { dip: 0.38, lip: 0.55, land: 0.88 };
+  const LONG = { dip: 0.29, lip: 0.42, land: 0.88 }; // phones, where text fills the width anyway
+  const WIDE = { dip: 0.276, lip: 0.4, land: 0.93 };
   let course = MIDDLE;
 
-  // On wide pages the jump moves right until the flips clear the centered footer links
-  // (about 150px either side of the middle, plus 100px of rider and hat)
-  function placeJump(phone) {
-    if (phone) { course = MIDDLE; return; }
-    const lip = clamp(0.5 + 250 / (W * P), MIDDLE.lip, 0.76);
-    course = { dip: lip * MIDDLE.dip / MIDDLE.lip, lip, land: Math.max(MIDDLE.land, Math.min(0.92, lip + 0.33)) };
-  }
+  // Wide pages take off left of the middle, so riders fly behind the centered footer links
+  function placeJump(phone) { course = phone ? LONG : WIDE; }
 
   function along(share) {
     const from = [0, MIDDLE.dip, MIDDLE.lip, MIDDLE.land, 1.3], to = [0, course.dip, course.lip, course.land, 1.3];
@@ -211,22 +213,38 @@
   ];
   // The other tricks turn the rider about one axis (x right, y down, z toward the viewer).
   // turns is full turns; hold tips them over and keeps them there; tip leans the whole rider;
+  // swing twists them out one way and back the other; counter keeps the head from following;
   // lead is how far the head looks ahead of the body; flop and sway trail the hat;
   // air replaces the MOVES between takeoff and reaching for the snow.
   // The grabs keep pushing further while they are held, so no pose ever freezes.
   const TRICKS = [
     { name: 'double backflip' },
+    { name: 'tail grab', axis: [0, 0, -1], turns: 0, hold: 0.7, lead: -0.45, sway: -3, air: [
+      [1.85, 4, 12, 40, 80, 0, 0.4, -0.2, 1], [2.12, 2, 11, -60, 70, -1, 0.4, -0.3, 0], [2.6, 1, 10, -78, 88, -3, 0.42, -0.38, -2], [2.88, 1, 10, -74, 84, -3, 0.42, -0.35, -2], [3.1, 4, 12, 50, 60, 0, 0.45, -0.05, 0],
+    ] },
     { name: '720 spin', axis: [0, 1, 0], turns: 2, tip: -0.4, lead: 0.5, sway: -5, air: [
       [1.85, 4, 12, 30, 70, 0, 0.4, 0, -1], [2.1, 2, 11, 60, -70, 0, 0.4, -0.05, -1], [2.85, 1, 10, 88, -78, 1, 0.4, -0.2, -3], [3.1, 4, 12, 50, 40, 0, 0.45, 0, 0],
     ] },
-    { name: 'method grab', axis: [0.66, 0, -0.75], turns: 0, hold: 1.05, lead: -0.5, flop: 5, sway: -3, air: [
-      [1.85, 4, 12, 75, 70, 0, 0.35, -0.2, 3], [2.12, 3, 12, 60, -65, 0, 0.32, -0.2, 4], [2.6, 2, 12, 98, -78, -1, 0.26, -0.38, 7], [2.88, 2, 12, 90, -75, -1, 0.28, -0.34, 6], [3.1, 4, 12, 60, 40, 0, 0.45, -0.05, 2],
+    { name: 'superman', axis: [0, 0, 1], turns: 0, hold: 1.05, lead: -0.45, sway: -6, air: [
+      [1.88, 3, 11, 70, 80, 0, 0.3, 0, 0], [2.15, 8, 14, 5, 60, 0, 0.12, -0.25, 1], [2.55, 10, 15, -5, 88, 0, 0.05, -0.38, 2], [2.82, 9, 15, 0, 84, 0, 0.08, -0.35, 2], [3.1, 4, 12, 60, 65, 0, 0.45, 0, 0],
     ] },
     { name: 'front flip', axis: [-0.92, 0, 0.38], turns: 1, lead: 0.45, flop: -5, sway: 3, air: [
       [1.88, 4, 12, 85, 85, 0, 0.4, 0.15, -2], [2.15, 1, 10, -55, -55, 0, 0.4, 0, -3], [2.72, 1, 9, -68, -68, 0, 0.4, 0, -5], [3.06, 5, 12, 60, 70, 0, 0.45, 0, 2],
     ] },
+    { name: 'shifty', axis: [0, 1, 0], turns: 0, swing: 1.25, counter: 0.75, sway: -2, air: [
+      [1.85, 5, 12, 60, 60, 0, 0.4, -0.1, 1], [2.1, 3, 12, 30, -30, 1, 0.4, -0.1, 2], [2.5, 4, 12, 60, 60, 0, 0.4, 0, 0], [2.9, 3, 12, -30, 40, -1, 0.4, 0.1, 2], [3.12, 4, 12, 60, 55, 0, 0.45, 0, 0],
+    ] },
     { name: 'cork', axis: [0.62, 0.62, -0.48], turns: 2, lead: 0.4, flop: 4, sway: -4, air: [
       [1.85, 4, 12, 50, 80, 0, 0.4, -0.2, 3], [2.15, 2, 11, -60, 40, 0, 0.35, 0, 2], [2.8, 2, 11, -75, 62, 0, 0.35, 0, 4], [3.1, 4, 12, 60, 60, 0, 0.45, 0, 1],
+    ] },
+    { name: 'method grab', axis: [0.66, 0, -0.75], turns: 0, hold: 1.05, lead: -0.5, flop: 5, sway: -3, air: [
+      [1.85, 4, 12, 75, 70, 0, 0.35, -0.2, 3], [2.12, 3, 12, 60, -65, 0, 0.32, -0.2, 4], [2.6, 2, 12, 98, -78, -1, 0.26, -0.38, 7], [2.88, 2, 12, 90, -75, -1, 0.28, -0.34, 6], [3.1, 4, 12, 60, 40, 0, 0.45, -0.05, 2],
+    ] },
+    { name: 'wildcat', axis: [0, 0, -1], turns: 1, lead: 0.35, sway: 5, air: [
+      [1.88, 5, 13, 85, 85, 0, 0.4, -0.2, 2], [2.15, 2, 11, 30, 50, -1, 0.4, 0, 1], [2.72, 1, 10, 10, 30, -1, 0.4, 0, -1], [3.06, 5, 12, 70, 60, 0, 0.45, 0, 1],
+    ] },
+    { name: 'misty', axis: [-0.62, 0.66, 0.42], turns: 2, lead: 0.4, flop: -4, sway: 4, air: [
+      [1.86, 4, 12, 80, 40, 0, 0.4, 0.15, -2], [2.15, 2, 11, 40, -60, 0, 0.35, 0, -2], [2.8, 1, 10, 62, -76, 0, 0.35, 0, -4], [3.1, 4, 12, 60, 60, 0, 0.45, 0, 1],
     ] },
   ];
   for (const k of TRICKS) k.moves = k.air ? [...MOVES.filter(m => m[0] <= BEAT.pop), ...k.air, ...MOVES.filter(m => m[0] >= 3.3)] : MOVES;
@@ -280,7 +298,8 @@
       spinning = held;
       if (RIDERS[rider.who].pops) { spinning = 0; o.pop = held; o.z -= held * Math.min(20 * big, jump * 0.54); } // lower, so the head stays under the text
       if (trick.axis) {
-        if (v > 0 && v < 1) o.twist = { axis: trick.axis, angle: (trick.turns * (v * 0.4 + ease(v) * 0.6) * TAU) + (trick.hold || 0) * held, lead: (trick.lead || 0) * held, flop: (trick.flop || 0) * held, sway: (trick.sway || 0) * held };
+        const angle = trick.turns * (v * 0.4 + ease(v) * 0.6) * TAU + (trick.hold || 0) * held + (trick.swing || 0) * Math.sin(v * TAU);
+        if (v > 0 && v < 1) o.twist = { axis: trick.axis, angle, lead: (trick.lead || 0) * held - (trick.counter || 0) * angle, flop: (trick.flop || 0) * held, sway: (trick.sway || 0) * held };
         o.roll = (trick.tip || 0) * held;
       } else if (turns < 2) o.flip = (turns + 0.6 * Math.sin(turns * 2 * TAU) / (2 * TAU)) * TAU; // snaps through, hangs on the sides
     } else o.glint = (t - BEAT.land) * 34 - 8;
@@ -298,7 +317,7 @@
 
   // Everything about the rider at a moment in the run
   function poseAt(t) {
-    if (LOOP) return loopPose(t);
+    if (LOOP) return loopPose(keyTime(t));
     const o = { x: 0, y: 0, z: 0, s: big, yaw: YAW, roll: 0, flip: 0, squash: 0, arms: 'ride', board: true, dazed: false, glint: -9 };
     if (t < T.drop) { // hop in at the peak
       Object.assign(o, { x: peak.x, y: peak.y, s: 0.24 * big, z: Math.sin(t / T.drop * Math.PI) * 4, yaw: -YAW });
@@ -524,12 +543,12 @@
 
   // ---- Loop ----
   let drops = 0;
-  // Next rider, next trick. Each lap of the riders shifts the tricks by one, so everyone gets to do them all.
+  // Next rider, next trick. Each lap of the riders shifts the tricks, so everyone gets to do them all.
   // Every third run a mate follows close behind, on a different trick (wide windows only: the flight is too short to fit two on narrower ones).
   const GAP = 0.95; // seconds between the two; much less and they overlap in the air
   function nextUp() {
-    run.pass++; run.who = run.pass % RIDERS.length; run.trick = (run.pass + Math.floor(run.pass / RIDERS.length)) % TRICKS.length;
-    run.mate = run.pass % 3 === 2 && screenW >= 1200 ? { who: (run.who + 2) % RIDERS.length, trick: (run.trick + 2) % TRICKS.length } : null;
+    run.pass++; run.who = run.pass % RIDERS.length; run.trick = (run.pass + 2 * Math.floor(run.pass / RIDERS.length)) % TRICKS.length;
+    run.mate = run.pass % 3 === 2 && screenW >= 1100 ? { who: (run.who + 2) % RIDERS.length, trick: (run.trick + 2) % TRICKS.length } : null;
   }
   function newRun() { run = { t: 0, pass: 0, trick: 0, who: LOOP ? 0 : drops++ % RIDERS.length, crash: !LOOP && Math.random() < 0.25, landed: false }; }
 
@@ -537,11 +556,11 @@
 
   function step(dt) {
     clock += dt; run.t += dt;
-    if (LOOP && run.t >= BEAT.end) { run.t -= BEAT.end; nextUp(); }
+    if (LOOP && run.t >= PASS) { run.t -= PASS; nextUp(); }
     const o = poseAt(run.t);
     if (o.done) run.rest = (run.rest || 0) + dt;
     if (run.rest > 1.5) { newRun(); return; }
-    if (LOOP) { loopSpray(run.t - dt, run.t); if (run.mate && run.t - dt > GAP) loopSpray(run.t - dt - GAP, run.t - GAP); }
+    if (LOOP) { loopSpray(keyTime(run.t - dt), keyTime(run.t)); if (run.mate && run.t - dt > GAP) loopSpray(keyTime(run.t - dt - GAP), keyTime(run.t - GAP)); }
     else {
       const t = run.t, tail = o.x - 12 * o.s;
       if (t > T.drop && t < T.turn) spray(o.x + 6 * o.s, o.y, 2, o.s);
@@ -555,7 +574,33 @@
       const ground = LOOP ? hill(b.x) : landing.y; if (b.vy > 0 && b.y > ground) { b.y = ground; b.vx = b.vy = 0; }
     }
     sprayBits = sprayBits.filter(b => b.life > 0);
-    for (const f of flakes) { f.y += f.v * dt; f.x += Math.sin(clock * 0.7 + f.p) * dt * 1.5; if (f.y > H) { f.y = -1; f.x = Math.random() * W; } }
+  }
+
+  // Flakes part around the cursor, get swept along when it moves, then ease back into falling
+  const REACH = 42, wind = { on: false, x: 0, y: 0, vx: 0, vy: 0, at: 0 };
+  function drift(dt) {
+    const speed = Math.hypot(wind.vx, wind.vy), calm = Math.exp(-1.7 * dt);
+    for (const f of flakes) {
+      if (wind.on) {
+        const dx = f.x - wind.x, dy = f.y - wind.y, d = Math.hypot(dx, dy) || 1;
+        if (d < REACH) {
+          const near = (1 - d / REACH) * dt, push = (70 + speed * 0.9) * near;
+          f.vx = clamp(f.vx + dx / d * push + wind.vx * 2.2 * near, -110, 110); f.vy = clamp(f.vy + dy / d * push + wind.vy * 2.2 * near, -110, 110);
+        }
+      }
+      f.vx *= calm; f.vy *= calm;
+      f.x += (Math.sin(clock * 0.7 + f.p) * 1.5 + f.vx) * dt; f.y = Math.max(-4, f.y + (f.v + f.vy) * dt);
+      if (f.y > H) { f.y = -1; f.x = Math.random() * W; f.vx = f.vy = 0; }
+      if (f.x < 0) f.x += W; else if (f.x >= W) f.x -= W;
+    }
+    const fade = Math.exp(-9 * dt); wind.vx *= fade; wind.vy *= fade;
+  }
+  function drawSnow() { sctx.clearRect(0, 0, W, H); sctx.fillStyle = pal().flake; for (const f of flakes) sctx.fillRect(Math.floor(f.x), Math.floor(f.y), 1, 1); }
+  function stir(e) {
+    if (e.pointerType === 'touch') return; // a finger is scrolling, not stirring
+    const x = e.clientX / P, y = e.clientY / P, dt = (e.timeStamp - wind.at) / 1000;
+    if (wind.on && dt > 0 && dt < 0.2) { wind.vx += (clamp((x - wind.x) / dt, -400, 400) - wind.vx) * 0.5; wind.vy += (clamp((y - wind.y) / dt, -400, 400) - wind.vy) * 0.5; }
+    Object.assign(wind, { on: true, x, y, at: e.timeStamp });
   }
 
   function draw() {
@@ -564,11 +609,11 @@
     if (p.aurora) { // the sky moves, so put the moon, stars and mountains back in front
       drawAurora(clock); ctx.drawImage(front, 0, 0);
     }
-    if (LOOP) { if (run.mate) drawSmear(ctx, run.t - GAP, run.mate); drawSmear(ctx, run.t, run); }
-    if (run.mate && run.t > GAP) drawRider(ctx, loopPose(run.t - GAP, run.mate), p, run.mate);
+    if (LOOP) { if (run.mate) drawSmear(ctx, keyTime(run.t - GAP), run.mate); drawSmear(ctx, keyTime(run.t), run); }
+    if (run.mate && run.t > GAP) drawRider(ctx, loopPose(keyTime(run.t - GAP), run.mate), p, run.mate);
     if (!o.done) drawRider(ctx, o, p);
     ctx.fillStyle = night() ? '#e6eefc' : '#8fb0d2'; for (const b of sprayBits) { const n = b.life > 0.55 ? 2 : 1; ctx.fillRect(Math.round(b.x), Math.round(b.y), n, n); }
-    ctx.fillStyle = p.flake; for (const f of flakes) ctx.fillRect(Math.floor(f.x), Math.floor(f.y), 1, 1);
+    drawSnow();
   }
 
   // Copy of the scenery with the plain sky cut out, so the aurora sits behind it
@@ -584,26 +629,27 @@
   function repaint() { paintBack(); if (pal().aurora) cutSky(); }
 
   function setup() {
-    screenW = innerWidth; screenH = innerHeight; P = screenW < 600 ? 3 : 4;
+    screenW = innerWidth; screenH = innerHeight; P = screenW < 600 ? 2 : 3;
     W = Math.ceil(screenW / P); H = Math.ceil(screenH / P);
-    for (const c of [canvas, back, front]) { c.width = W; c.height = H; }
-    Object.assign(canvas.style, { width: W * P + 'px', height: H * P + 'px', imageRendering: 'pixelated' });
+    for (const c of [canvas, snow, back, front]) { c.width = W; c.height = H; }
+    for (const c of [canvas, snow]) Object.assign(c.style, { width: W * P + 'px', height: H * P + 'px', imageRendering: 'pixelated' });
     const phone = screenW < 600;
     floor = H - (screenW <= 768 ? 68 / P : 0); // the menu bar sits at the bottom on small screens
     peak = { x: Math.round(W * (phone ? 0.7 : 0.87)), y: Math.round(H * 0.54) };
-    big = phone ? (LOOP ? 0.8 : 0.95) : LOOP ? 1.2 : 1.35; jump = phone ? 17 : LOOP ? Math.min(60, H * 0.22) : 27;
+    big = phone ? (LOOP ? 0.9 : 0.95) : LOOP ? 1.05 : 1.35; jump = phone ? (LOOP ? 28 : 17) : LOOP ? Math.min(80, H * 0.28) : 27;
     placeJump(phone);
     const length = Math.max(72, Math.min(110, W * 0.25)); // from the top of the mound to the landing
     landing = { x: Math.round(W - Math.max(24, W * 0.075)), y: Math.round(floor * 0.965) };
     start = Math.round(landing.x - length); dip = Math.round(start + length * 0.33); lip = Math.round(start + length * 0.5);
-    flakes = Array.from({ length: Math.min(90, Math.round(W / 3.4)) }, () => ({ x: Math.random() * W, y: Math.random() * H, v: 4 + Math.random() * 7, p: Math.random() * 7 }));
+    flakes = Array.from({ length: Math.min(160, Math.round(W / 2.8)) }, () => ({ x: Math.random() * W, y: Math.random() * H, v: 4 + Math.random() * 7, p: Math.random() * 7, vx: 0, vy: 0 }));
     sprayBits = []; repaint(); newRun();
-    if (still.matches) { run.crash = false; run.t = LOOP ? BEAT.land + 0.1 : T.land + 1.4; } // reduced motion: one frame, arms up after the landing
+    if (still.matches) { run.crash = false; run.t = LOOP ? BEAT.land + EXTRA + 0.1 : T.land + 1.4; } // reduced motion: one frame, arms up after the landing
   }
 
-  let last = 0, due = 0;
+  let last = 0, due = 0, snowDue = 0;
   function frame(now) {
-    const dt = Math.min(0.1, (now - last) / 1000); last = now; due += dt;
+    const dt = Math.min(0.1, (now - last) / 1000); last = now; due += dt; snowDue += dt;
+    if (snowDue >= 1 / SNOW_FPS) { drift(snowDue); snowDue = 0; drawSnow(); }
     if (due >= 1 / FPS) { step(due); due = 0; draw(); }
     requestAnimationFrame(frame);
   }
@@ -616,5 +662,9 @@
   });
   new MutationObserver(() => { repaint(); draw(); }).observe(document.documentElement, { attributeFilter: ['class'] });
   draw();
-  if (!still.matches) requestAnimationFrame(t => { last = t; frame(t); });
+  if (!still.matches) {
+    addEventListener('pointermove', stir, { passive: true });
+    document.documentElement.addEventListener('pointerleave', () => { wind.on = false; });
+    requestAnimationFrame(t => { last = t; frame(t); });
+  }
 })();
