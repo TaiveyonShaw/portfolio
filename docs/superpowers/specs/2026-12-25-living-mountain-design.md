@@ -99,3 +99,9 @@ On wide pages the takeoff is now at 40% of the width and the landing at 93%. Thi
 ## Update: ten tricks, snow that answers the cursor (2026-12-25)
 - New tricks: tail grab, superman, shifty, wildcat and misty. `TRICKS` gained `swing` (twist out one way and back the other) and `counter` (how much the head resists it). `nextUp` moves the tricks on by two each lap, so all 50 rider and trick combinations come round.
 - Falling snow is on its own canvas (`#snow-bg`) at 30 FPS, so it responds quickly while the riders stay at 12. Flakes within `REACH` of the cursor part around it and are swept along when it moves. Touch is ignored, and reduced motion keeps the still picture.
+
+## Update: the full trick list (2026-12-25)
+- 32 tricks, from the owner's list plus the earlier ones: corks (720, 900, double 1080, triple 1440, quad 1800), frontside and backside rodeo, misty, underflip, flat spins (FS 720, BS 1080, cab 540, switch BS 900), wildcat, double wildcat, tamedog, backflips, front flip, eleven grabs, shifty and superman.
+- A trick can now flip about an axis (`turns`) and spin about the rider's spine (`spins`) at once, which is what makes a cork. Both must finish on whole turns, except that a half spin lands switch: the rider leaves the page backwards. `switched` tricks ride in backwards.
+- `reach` closes a hand on a chosen spot on the board. Heel-side grabs also turn the rider (`face`) so the hand can be seen.
+- One version of each spin, not every rotation from 360 to 2160: at 12 frames a second, a flat 2160 would move about 80 degrees a frame and flicker.
