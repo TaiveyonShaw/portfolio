@@ -1,2 +1,6 @@
 # Not published with the site
+.*
 docs/
+node_modules/
+README.md
+wrangler.jsonc
