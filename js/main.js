@@ -1,5 +1,6 @@
 // main.js
 let currentPage = 'about';
+const pageTitles = { about: "Tai'veyon Shaw", projects: "Projects | Tai'veyon Shaw" };
 const currentYear = new Date().getFullYear();
 
 // ---- Theme management ----
@@ -60,6 +61,7 @@ async function loadPage(pageName) {
   document.querySelectorAll('[data-page]').forEach(link => {
     link.classList.toggle('active', link.getAttribute('data-page') === pageName);
   });
+  document.title = pageTitles[pageName] || pageTitles.about;
   window.location.hash = pageName;
 }
 
